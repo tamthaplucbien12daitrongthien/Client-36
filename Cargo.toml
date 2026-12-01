@@ -1,0 +1,12 @@
+[package]
+name = "nfl"
+version = "0.1.0"
+edition = "2024"
+description = "Lõi launcher cho Minecraft 1.21.1 + NeoForge 21.1.240-250"
+
+[dependencies]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
