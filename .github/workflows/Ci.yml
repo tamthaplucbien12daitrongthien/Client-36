@@ -1,0 +1,48 @@
+name: Build plugin
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Tìm mã nguồn CoChanNhan
+        run: |
+          # chỉ nhận pom.xml có đủ thư mục src đi kèm
+          find_proj() {
+            grep -rl --include=pom.xml "<artifactId>CoChanNhan</artifactId>" "$1" 2>/dev/null | while read -r P; do
+              D=$(dirname "$P")
+              if [ -f "$D/src/main/resources/plugin.yml" ] && [ -f "$D/src/main/java/com/guzhenren/GuZhenRenPlugin.java" ]; then echo "$P"; break; fi
+            done | head -n1
+          }
+          POM=$(find_proj .)
+          if [ -z "$POM" ]; then
+            find . -maxdepth 2 -iname '*.zip' -not -path './.git/*' -print0 | while IFS= read -r -d '' Z; do
+              echo "Giải nén $Z"
+              mkdir -p _src && unzip -q -o "$Z" -d _src || true
+            done
+            POM=$(find_proj _src)
+          fi
+          if [ -z "$POM" ]; then
+            echo "::error::Repo thiếu thư mục src (chỉ có pom.xml?). Hãy tải nguyên file CoChanNhan-2.3.zip lên thư mục gốc của repo."
+            ls -R . | grep -v '^./.git' | head -80
+            exit 1
+          fi
+          echo "Dùng $POM"
+          echo "POM=$POM" >> "$GITHUB_ENV"
+      - run: mvn -B -f "$POM" package
+      - name: Kiểm tra jar không rỗng
+        run: |
+          J=$(ls "$(dirname "$POM")"/target/CoChanNhan-*.jar | head -n1)
+          echo "Jar: $J"
+          unzip -l "$J" | grep -q 'com/guzhenren/GuZhenRenPlugin.class' || { echo "::error::Jar thiếu class của plugin"; exit 1; }
+          unzip -l "$J" | grep -q ' plugin.yml' || { echo "::error::Jar thiếu plugin.yml"; exit 1; }
+          unzip -l "$J" | tail -n 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoChanNhan-jar
+          path: |
+            **/target/CoChanNhan-*.jar
